@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 
 import Confetti from './Confetti';
 import PartyTypeSelector from './PartyTypeSelector';
@@ -7,16 +7,63 @@ import CityList from './CityList';
 import '../styles/theme.css';
 
 
+
 export default function Home() {
   const [apiMessage, setApiMessage] = useState('');
   const [search, setSearch] = useState('');
   const [partyType, setPartyType] = useState('houseparty');
+  const [placeholder, setPlaceholder] = useState('');
+  const typewriterPhrases = [
+    'Search for parties, locations, hosts...',
+    'Find your next house party!',
+    'Looking for a tech meetup?',
+    'Kitty party in your city?',
+    'Birthday bash, pool party, and more!'
+  ];
+  const typeIndex = useRef(0);
+  const charIndex = useRef(0);
+  const typing = useRef(true);
 
   useEffect(() => {
-    fetch('/api/home')
-      .then(res => res.json())
-      .then(data => setApiMessage(data.message))
-      .catch(err => setApiMessage(`Error: ${err.message}`));
+    let timeout;
+    const type = () => {
+      const phrase = typewriterPhrases[typeIndex.current];
+      if (typing.current) {
+        if (charIndex.current < phrase.length) {
+          setPlaceholder(phrase.slice(0, charIndex.current + 1));
+          charIndex.current++;
+          timeout = setTimeout(type, 60);
+        } else {
+          typing.current = false;
+          timeout = setTimeout(type, 1200);
+        }
+      } else {
+        if (charIndex.current > 0) {
+          setPlaceholder(phrase.slice(0, charIndex.current - 1));
+          charIndex.current--;
+          timeout = setTimeout(type, 30);
+        } else {
+          typing.current = true;
+          typeIndex.current = (typeIndex.current + 1) % typewriterPhrases.length;
+          timeout = setTimeout(type, 400);
+        }
+      }
+    };
+    type();
+    return () => clearTimeout(timeout);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/v1/home')
+      .then(async res => {
+        try {
+          const data = await res.json();
+          setApiMessage(data.message || 'API working');
+        } catch {
+          setApiMessage('API not available');
+        }
+      })
+      .catch(err => setApiMessage(`API not available`));
   }, []);
 
   return (
@@ -31,6 +78,8 @@ export default function Home() {
         position: 'relative',
         overflow: 'hidden',
         boxSizing: 'border-box',
+        background: '#111',
+        color: '#fff',
       }}
     >
       <Confetti />
@@ -40,7 +89,7 @@ export default function Home() {
           type="text"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search for parties, locations, hosts..."
+          placeholder={placeholder}
           style={{
             width: '100%',
             padding: '1.1em 1.2em',
@@ -50,46 +99,53 @@ export default function Home() {
             fontWeight: 500,
             outline: 'none',
             boxShadow: '0 2px 12px #0002',
-            background: '#fff',
-            color: '#222',
+            background: '#181818',
+            color: '#fff',
             marginBottom: 0,
           }}
         />
       </div>
-      {/* Party Type Selector with NPC images */}
-      <PartyTypeSelector selected={partyType} onSelect={setPartyType} />
+      {/* Party Type Selector with NPC images, horizontally scrollable and more categories */}
+      <div style={{ width: '100%', overflowX: 'auto', padding: '0 0.5rem', marginBottom: '1.5rem' }}>
+        <PartyTypeSelector selected={partyType} onSelect={setPartyType} />
+      </div>
       {/* City List */}
       <CityList />
-      <div className="card">
-        <h1 style={{
-          fontSize: '2.6rem',
-          fontWeight: 800,
-          letterSpacing: '-1px',
-          marginBottom: '0.5em',
-          lineHeight: 1.1,
-          textShadow: '0 2px 12px #0004'
-        }}>
-          🎉 PartyHo <span style={{ color: 'var(--accent)' }}>Find House Parties Nearby!</span>
-        </h1>
-        <p style={{
-          fontSize: '1.2rem',
-          marginBottom: '1.2em',
-          fontWeight: 500,
-          color: 'var(--accent)'
-        }}>
-          <span role="img" aria-label="sparkles">✨</span> Discover the coolest house parties around you.  <br />
-          <span style={{ color: '#fff' }}>Meet new friends, vibe, and make memories!</span>
-        </p>
-        <p style={{
-          fontSize: '1rem',
-          marginBottom: '1.5em',
-          color: '#fff'
-        }}>
-          <span style={{ fontWeight: 600 }}>Backend says:</span> <span style={{ color: 'var(--accent2)' }}>{apiMessage}</span>
-        </p>
+
+      {/* Creative party info section instead of old card */}
+      <div style={{
+        background: 'linear-gradient(90deg, #181818 60%, #232526 100%)',
+        color: '#fff',
+        borderRadius: 24,
+        padding: '2.2rem 2rem',
+        boxShadow: '0 4px 32px 0 #0008',
+        textAlign: 'center',
+        maxWidth: 480,
+        width: '90%',
+        margin: '2rem auto 0 auto',
+        zIndex: 1,
+        border: '2px solid #222',
+      }}>
+        <div style={{ fontSize: '2.2rem', fontWeight: 800, marginBottom: 12, letterSpacing: '-1px', color: 'var(--accent)' }}>
+          <span role="img" aria-label="party">🥳</span> Ready to Party?
+        </div>
+        <div style={{ fontSize: '1.15rem', color: '#fff', marginBottom: 18, fontWeight: 500 }}>
+          Find, join, or host the most happening parties and meetups in your city.<br />
+          <span style={{ color: 'var(--accent2)' }}>Swipe through categories, search for your vibe, and get your invite!</span>
+        </div>
+        <div style={{ fontSize: '1.05rem', color: '#aaa', marginBottom: 18 }}>
+          <span style={{ fontWeight: 600 }}>API Status:</span> <span style={{ color: 'var(--accent2)' }}>{apiMessage}</span>
+        </div>
         <a
           href="#explore"
           className="btn-primary"
+          style={{
+            background: 'linear-gradient(90deg, #fffd82 0%, #ff6ec4 100%)',
+            color: '#181818',
+            fontWeight: 700,
+            boxShadow: '0 2px 8px #0002',
+            border: '2px solid #fffd82',
+          }}
         >
           🔥 Explore Parties
         </a>
