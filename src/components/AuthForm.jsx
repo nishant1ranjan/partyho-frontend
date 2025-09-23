@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import PhoneInput from 'react-phone-input-2';
+import 'react-phone-input-2/lib/style.css';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile } from "firebase/auth";
 import '../firebase';
 
@@ -7,6 +9,8 @@ export default function AuthForm({ showSwitch = true, mode = "login", onSwitch }
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [countryCode, setCountryCode] = useState("");
   const [isLogin, setIsLogin] = useState(mode === "login");
   const [error, setError] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -19,20 +23,72 @@ export default function AuthForm({ showSwitch = true, mode = "login", onSwitch }
     setError("");
     setResetSent(false);
     try {
+      let userCredential;
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        userCredential = await signInWithEmailAndPassword(auth, email, password);
       } else {
         if (!firstName.trim() || !lastName.trim()) {
           setError("Please enter your first and last name.");
           return;
         }
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        if (!phone.trim()) {
+          setError("Please enter your phone number.");
+          return;
+        }
+        if (!countryCode.trim()) {
+          setError("Please select your country code.");
+          return;
+        }
+        userCredential = await createUserWithEmailAndPassword(auth, email, password);
         await updateProfile(userCredential.user, {
           displayName: `${firstName.trim()} ${lastName.trim()}`
         });
       }
+      // Get ID token and refresh token
+      const token = await userCredential.user.getIdToken();
+      const refreshToken = userCredential.user.refreshToken;
+      const uid = userCredential.user.uid;
+      // Send to Rails API
+      const apiUrl = isLogin ? '/api/v1/login_firebase_user' : '/api/v1/register_firebase_user';
+      const method = isLogin ? 'PUT' : 'POST';
+      const payload = {
+  email,
+  first_name: firstName,
+  last_name: lastName,
+  phone,
+  country_code: countryCode,
+  id_token: token,
+  refresh_token: refreshToken,
+  firebase_uid: uid
+      };
+      console.log('Sending to API:', apiUrl, method, payload);
+      try {
+        const res = await fetch(apiUrl, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        });
+        console.log('API response status:', res.status);
+        const responseData = await res.json().catch(() => ({}));
+        console.log('API response data:', responseData);
+        if (!res.ok) {
+          throw new Error(responseData.error || 'Server error');
+        }
+      } catch (apiErr) {
+        console.error('API call failed:', apiErr);
+        throw apiErr;
+      }
     } catch (err) {
-      setError(err.message);
+      let msg = err.message;
+      if (err.code === 'auth/wrong-password') msg = 'Incorrect password. Please try again.';
+      else if (err.code === 'auth/user-not-found') msg = 'No account found with this email.';
+      else if (err.code === 'auth/email-already-in-use') msg = 'This email is already registered.';
+      else if (err.code === 'auth/invalid-email') msg = 'Please enter a valid email address.';
+      else if (err.code === 'auth/invalid-credential') msg = 'Invalid credentials. Please check your email and password.';
+      setError(msg);
     }
   };
 
@@ -66,6 +122,26 @@ export default function AuthForm({ showSwitch = true, mode = "login", onSwitch }
             required
             onChange={e => setLastName(e.target.value)}
           />
+           <div style={{height:16}}></div>
+           <div className="form-group" style={{marginBottom:24}}>
+             <PhoneInput
+               country={'in'}
+               value={phone}
+              onChange={(value, country) => {
+                // Extract country code and phone number
+                let dialCode = country.dialCode;
+                let purePhone = value.replace(`+${dialCode}`, '').replace(dialCode, '').replace(/^0+/, '');
+                setPhone(purePhone);
+                setCountryCode('+' + dialCode);
+              }}
+               inputProps={{ required: true, name: 'phone', autoFocus: false, placeholder: 'Enter phone number' }}
+               enableSearch
+               containerStyle={{ width: '100%' }}
+               inputStyle={{ width: '100%', height: '40px', fontSize: '1rem', borderRadius: '6px', border: '1px solid #ccc', paddingLeft: '48px' }}
+               buttonStyle={{ border: '1px solid #ccc', background: '#fff', padding: '0 8px', marginRight: 8, height: '40px', borderRadius: '6px' }}
+               dropdownStyle={{ width: '260px', left: 0 }}
+             />
+           </div>
         </>
       )}
       <input
@@ -74,6 +150,7 @@ export default function AuthForm({ showSwitch = true, mode = "login", onSwitch }
         value={email}
         required
         onChange={e => setEmail(e.target.value)}
+        style={{marginBottom:24}}
       />
       {!showForgot && (
         <input

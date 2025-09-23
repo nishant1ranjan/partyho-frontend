@@ -1,5 +1,5 @@
-
 import React, { useEffect, useState, useRef } from 'react';
+import { useAuth } from '../AuthContext';
 
 import Confetti from './Confetti';
 import PartyTypeSelector from './PartyTypeSelector';
@@ -9,6 +9,7 @@ import '../styles/theme.css';
 
 
 export default function Home() {
+  const { user, logout } = useAuth();
   const [apiMessage, setApiMessage] = useState('');
   const [search, setSearch] = useState('');
   const [partyType, setPartyType] = useState('houseparty');
@@ -82,6 +83,22 @@ export default function Home() {
         color: '#fff',
       }}
     >
+      {/* Top right Logout button only if signed in */}
+      {user && (
+        <button
+          className="btn-primary"
+          style={{ position: 'absolute', top: 24, right: 32, zIndex: 10, background: '#e53935', borderColor: '#e53935' }}
+          onClick={logout}
+        >
+          Logout
+        </button>
+      )}
+      {/* Login button only if not signed in */}
+      {!user && (
+        <div style={{ position: 'absolute', top: 24, right: 32, zIndex: 10 }}>
+          <a href="/" className="btn-primary">Login</a>
+        </div>
+      )}
       <Confetti />
       {/* Big Search Box */}
       <div style={{ width: '80%', maxWidth: 500, margin: '2.5rem 0 1.5rem 0', zIndex: 2 }}>
@@ -149,6 +166,11 @@ export default function Home() {
         >
           🔥 Explore Parties
         </a>
+      </div>
+      <div style={{ margin: '1.5rem 0' }}>
+        {!user ? (
+          <a href="/" className="btn-primary" style={{ marginRight: 12 }}>Login</a>
+        ) : null}
       </div>
       <footer className="footer" style={{ position: 'static', marginTop: '2rem' }}>
         Made with <span style={{ color: '#ff6ec4' }}>💜</span> for the party people!
